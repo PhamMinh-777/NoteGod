@@ -147,9 +147,9 @@ class NoteController {
             'locked'      => $locked,
             'shared'      => null,
             'color'       => $r['color'] ?: 'default',
-            'attachments' => 0,
+            'attachments' => count($files),
             'labels'      => self::labelMap($db, $user['id'])[$id] ?? [],
-            'files'       => [],
+            'files'       => $files,
             'updated'     => date('c', strtotime($r['updated_at'])),
         ]]);
     }
