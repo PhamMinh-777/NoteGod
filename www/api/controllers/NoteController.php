@@ -20,6 +20,12 @@ class NoteController {
         return json_decode(file_get_contents('php://input'), true) ?? [];
     }
 
+    private static function cleanColor($color): string {
+    $allowed = ['default', 'lavender', 'butter', 'mint', 'rose', 'sky'];
+
+    return in_array($color, $allowed, true) ? $color : 'default';
+    }
+
         /** note id => number of files, for this user's notes */
     private static function fileCounts(PDO $db, int $uid): array {
         $s = $db->prepare("SELECT a.note_id, COUNT(*) AS c FROM attachments a
@@ -162,6 +168,7 @@ class NoteController {
         $title = trim((string)($data['title'] ?? ''));
         $rich  = self::cleanHtml((string)($data['content_rich'] ?? ''));
         $plain = trim(html_entity_decode(strip_tags($rich)));
+        $color = self::cleanColor($data['color'] ?? 'default');
 
         if (mb_strlen($title) > 255) {
             Response::error('Title is too long.', 400);
@@ -169,10 +176,30 @@ class NoteController {
 
         $db = getDb();
         $stmt = $db->prepare("
-            INSERT INTO notes (owner_id, title, content_rich, plain_text_content)
-            VALUES (:uid, :title, :rich, :plain)
+            INSERT INTO notes (
+                owner_id,
+                title,
+                content_rich,
+                plain_text_content,
+                color
+            )
+            VALUES (
+                :uid,
+                :title,
+                :rich,
+                :plain,
+                :color
+            )
         ");
-        $stmt->execute([':uid' => $user['id'], ':title' => $title, ':rich' => $rich, ':plain' => $plain]);
+
+        $stmt->execute([
+            ':uid' => $user['id'],
+            ':title' => $title,
+            ':rich' => $rich,
+            ':plain' => $plain,
+            ':color' => $color
+        ]);
+
         $newId = (int)$db->lastInsertId();
 
         if (isset($data['labels']) && is_array($data['labels'])) {
@@ -181,15 +208,22 @@ class NoteController {
 
         Response::json(['id' => $newId], 201, 'Note created');
     }
-
+    
     /** PUT /api/notes/{id} */
     public static function update(int $id): void {
         $user = Auth::requireAuth();
         $data = self::readJson();
         $db = getDb();
 
-        $check = $db->prepare("SELECT id FROM notes WHERE id = :id AND owner_id = :uid AND deleted_at IS NULL");
-        $check->execute([':id' => $id, ':uid' => $user['id']]);
+        $check = $db->prepare("
+            SELECT id FROM notes
+            WHERE id = :id AND owner_id = :uid AND deleted_at IS NULL
+        ");
+        $check->execute([
+            ':id' => $id,
+            ':uid' => $user['id']
+        ]);
+
         if (!$check->fetch()) {
             Response::error('Note not found.', 404);
         }
@@ -197,6 +231,7 @@ class NoteController {
         $title = trim((string)($data['title'] ?? ''));
         $rich  = self::cleanHtml((string)($data['content_rich'] ?? ''));
         $plain = trim(html_entity_decode(strip_tags($rich)));
+        $color = self::cleanColor($data['color'] ?? 'default');
 
         if (mb_strlen($title) > 255) {
             Response::error('Title is too long.', 400);
@@ -204,10 +239,22 @@ class NoteController {
 
         $stmt = $db->prepare("
             UPDATE notes
-            SET title = :title, content_rich = :rich, plain_text_content = :plain, version = version + 1
+            SET title = :title,
+                content_rich = :rich,
+                plain_text_content = :plain,
+                color = :color,
+                version = version + 1
             WHERE id = :id AND owner_id = :uid
         ");
-        $stmt->execute([':title' => $title, ':rich' => $rich, ':plain' => $plain, ':id' => $id, ':uid' => $user['id']]);
+
+        $stmt->execute([
+            ':title' => $title,
+            ':rich' => $rich,
+            ':plain' => $plain,
+            ':color' => $color,
+            ':id' => $id,
+            ':uid' => $user['id']
+        ]);
 
         if (isset($data['labels']) && is_array($data['labels'])) {
             self::syncLabels($db, $id, (int)$user['id'], $data['labels']);

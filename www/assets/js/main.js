@@ -522,7 +522,12 @@ async function initEditor() {
     if (!note.id && !note.title && !note.body) return setStatus('saved'); // never create empty notes
     inFlight = true;
     try {
-      const payload = JSON.stringify({ title: note.title, content_rich: note.html, labels: note.labels });
+      const payload = JSON.stringify({
+        title: note.title,
+        content_rich: note.html,
+        color: note.color,
+        labels: note.labels
+      });
       if (!note.id) { // first save creates the note
         const res = await api('/notes', { method: 'POST', body: payload, keepalive: true });
         note.id = res.data.id;
