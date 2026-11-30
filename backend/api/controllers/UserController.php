@@ -241,6 +241,7 @@ class UserController {
         $db->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([$request['new_password_hash'], $id]);
         $db->prepare('DELETE FROM password_change_requests WHERE user_id = ?')->execute([$id]);
         $db->commit();
+        Mailer::sendPasswordChangedNotice($user['email']);
         Response::json(null, 200, 'Password changed successfully');
     }
 

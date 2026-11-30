@@ -39,6 +39,13 @@ class Mailer {
             . '<p>This code expires in 5 minutes. If you did not request this change, do not share the code.</p>');
     }
 
+    public static function sendPasswordChangedNotice(string $email): bool {
+        $time = gmdate('Y-m-d H:i:s') . ' UTC';
+        return self::send($email, 'Your FinalNote password was changed',
+            "<p>Your FinalNote account password was successfully updated on <strong>{$time}</strong>.</p>"
+            . '<p>If you did not perform this change, please reset your password immediately.</p>');
+    }
+
     public static function sendResetOtp(string $toEmail, string $displayName, string $otp): bool {
         $displayName = htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8');
         $subject = "Your NoteGod Password Reset Code: {$otp}";
