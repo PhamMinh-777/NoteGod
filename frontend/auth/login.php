@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../api/helpers/Auth.php';
+require_once __DIR__ . '/../../backend/api/helpers/Auth.php';
 if (Auth::getCurrentUser()) {
     header('Location: /');
     exit;

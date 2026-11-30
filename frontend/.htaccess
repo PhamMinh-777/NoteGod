@@ -1,4 +1,5 @@
 RewriteEngine On
+RewriteRule ^health$ /api/index.php [END]
 
 # Route all /api/* requests to /api/index.php
 RewriteCond %{REQUEST_FILENAME} !-f

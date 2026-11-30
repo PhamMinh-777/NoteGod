@@ -1,0 +1,10 @@
+**
+!backend/
+!backend/**
+!frontend/
+!frontend/**
+**/.env
+**/.env.*
+**/*.log
+backend/storage/
+frontend/assets/uploads/

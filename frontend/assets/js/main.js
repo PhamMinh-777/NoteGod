@@ -396,6 +396,7 @@ function initRegister() {
       });
       const user = res.data.user;
       user.name = user.display_name || name;
+      if (res.data.activation_email_sent === false) alert(res.data.message);
       sessionStorage.setItem('fn_user', JSON.stringify(user));
       location.href = '/';
     } catch (err) {

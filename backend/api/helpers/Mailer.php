@@ -1,7 +1,7 @@
 <?php
 /**
  * Mailer Helper using PHPMailer
- * FinalNote Project
+ * NoteGod Project
  */
 
 use PHPMailer\PHPMailer\PHPMailer;
@@ -10,6 +10,7 @@ use PHPMailer\PHPMailer\Exception;
 require_once __DIR__ . '/../../vendor/PHPMailer/Exception.php';
 require_once __DIR__ . '/../../vendor/PHPMailer/PHPMailer.php';
 require_once __DIR__ . '/../../vendor/PHPMailer/SMTP.php';
+require_once __DIR__ . '/GmailApi.php';
 
 class Mailer {
     /**
@@ -19,7 +20,10 @@ class Mailer {
         $config = require __DIR__ . '/../../config/mail.php';
 
         // In 'log' mode, save mail to file for local testing & inspection
-        if (($config['driver'] ?? 'log') === 'log' || empty($config['username'])) {
+        if (!filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
+            return false;
+        }
+        if ($config['driver'] === 'log') {
             return self::logEmail($toEmail, $subject, $htmlBody);
         }
 
@@ -34,7 +38,8 @@ class Mailer {
             $mail->Port       = $config['port'];
             $mail->CharSet    = 'UTF-8';
 
-            $mail->setFrom($config['from']['address'], $config['from']['name']);
+            $gmail = $config['driver'] === 'gmail';
+            $mail->setFrom($gmail ? (getenv('GMAIL_USER') ?: '') : $config['from']['address'], $config['from']['name']);
             $mail->addAddress($toEmail);
 
             $mail->isHTML(true);
@@ -42,12 +47,13 @@ class Mailer {
             $mail->Body    = $htmlBody;
             $mail->AltBody = $textBody ?: strip_tags($htmlBody);
 
+            if ($gmail) {
+                return GmailApi::send($mail);
+            }
             $mail->send();
             return true;
-        } catch (Exception $e) {
-            error_log("Mailer Error: " . $mail->ErrorInfo);
-            // Fallback to local log so the system keeps functioning seamlessly
-            self::logEmail($toEmail, $subject, $htmlBody, "SMTP Failed: " . $mail->ErrorInfo);
+        } catch (\Throwable $e) {
+            error_log('Mail delivery failed: ' . $e->getMessage());
             return false;
         }
     }
@@ -56,14 +62,14 @@ class Mailer {
      * Send account activation link email
      */
     public static function sendActivationEmail(string $toEmail, string $displayName, string $token): bool {
-        $host = $_SERVER['HTTP_HOST'] ?? 'localhost:8080';
-        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        $link = "{$scheme}://{$host}/auth/verify.php?token=" . urlencode($token);
+        $base = getenv('APP_BASE_URL') ?: (getenv('RENDER_EXTERNAL_URL') ?: 'http://localhost:8080');
+        $link = htmlspecialchars(rtrim($base, '/') . '/auth/verify.php?token=' . urlencode($token), ENT_QUOTES, 'UTF-8');
+        $displayName = htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8');
 
-        $subject = "Activate your FinalNote account";
+        $subject = "Activate your NoteGod account";
         $html = "
             <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;'>
-                <h2 style='color: #4f46e5;'>Welcome to FinalNote, {$displayName}!</h2>
+                <h2 style='color: #4f46e5;'>Welcome to NoteGod, {$displayName}!</h2>
                 <p>Thank you for signing up. Please click the button below to verify your email address and activate your account:</p>
                 <div style='margin: 25px 0;'>
                     <a href='{$link}' style='background-color: #4f46e5; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;'>Activate Account</a>
@@ -78,12 +84,13 @@ class Mailer {
      * Send password reset OTP email
      */
     public static function sendResetOtp(string $toEmail, string $displayName, string $otp): bool {
-        $subject = "Your FinalNote Password Reset Code: {$otp}";
+        $displayName = htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8');
+        $subject = "Your NoteGod Password Reset Code: {$otp}";
         $html = "
             <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;'>
                 <h2 style='color: #4f46e5;'>Password Reset Request</h2>
                 <p>Hello {$displayName},</p>
-                <p>We received a request to reset your FinalNote password. Use the verification code below:</p>
+                <p>We received a request to reset your NoteGod password. Use the verification code below:</p>
                 <div style='background-color: #f1f5f9; padding: 16px; border-radius: 8px; text-align: center; margin: 20px 0;'>
                     <span style='font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #1e293b;'>{$otp}</span>
                 </div>

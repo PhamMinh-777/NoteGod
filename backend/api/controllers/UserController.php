@@ -87,7 +87,7 @@ class UserController {
 
             $ext = $allowedMimes[$mime];
             $filename = 'avatar_' . $currentUser['id'] . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-            $uploadDir = __DIR__ . '/../../assets/uploads/avatars/';
+            $uploadDir = dirname(__DIR__, 3) . '/frontend/assets/uploads/avatars/';
             if (!is_dir($uploadDir)) {
                 @mkdir($uploadDir, 0777, true);
             }

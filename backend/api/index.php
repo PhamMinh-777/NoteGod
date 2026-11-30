@@ -36,6 +36,11 @@ if (empty($uri)) $uri = '/';
 // ---------------------------------------------------------------------
 
 // System health check
+if ($uri === '/health' && $method === 'GET') {
+    header('Content-Type: application/json');
+    echo json_encode(['status' => 'OK', 'service' => 'FinalNote Backend']);
+    exit;
+}
 if ($uri === '/api' || $uri === '/api/health') {
     Response::json([
         'app'     => 'FinalNote API',

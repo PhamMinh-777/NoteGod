@@ -45,7 +45,7 @@ class AttachmentController {
         }
         $mime = (new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']) ?: 'application/octet-stream';
 
-        $dir = __DIR__ . '/../../assets/uploads/notes/';
+        $dir = dirname(__DIR__, 3) . '/frontend/assets/uploads/notes/';
         if (!is_dir($dir)) {
             @mkdir($dir, 0777, true);
         }
@@ -84,7 +84,7 @@ class AttachmentController {
 
         $db->prepare("DELETE FROM attachments WHERE id = :id")->execute([':id' => $id]);
 
-        $abs = __DIR__ . '/../..' . $row['file_path'];
+        $abs = dirname(__DIR__, 3) . '/frontend' . $row['file_path'];
         if (strpos($row['file_path'], '/assets/uploads/notes/') === 0 && is_file($abs)) {
             @unlink($abs);
         }

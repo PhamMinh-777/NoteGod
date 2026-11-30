@@ -61,7 +61,7 @@ class AuthController {
         $newUserId = (int)$db->lastInsertId();
 
         // Send activation email asynchronously / via mailer
-        Mailer::sendActivationEmail($email, $displayName, $verificationToken);
+        $emailSent = Mailer::sendActivationEmail($email, $displayName, $verificationToken);
 
         // Auto-login newly registered user
         $newUser = [
@@ -79,7 +79,8 @@ class AuthController {
             'user'             => $_SESSION['user'],
             'auto_logged_in'   => true,
             'is_verified'      => false,
-            'message'          => 'Account registered successfully. An activation email has been sent.'
+            'activation_email_sent' => $emailSent,
+            'message'          => $emailSent ? 'An activation email has been sent.' : 'Account created. Please request another activation email.'
         ], 201, 'Account created successfully');
     }
 
@@ -187,7 +188,9 @@ class AuthController {
         $upd = $db->prepare("UPDATE users SET verification_token = :token WHERE id = :id");
         $upd->execute([':token' => $token, ':id' => $user['id']]);
 
-        Mailer::sendActivationEmail($user['email'], $user['display_name'], $token);
+        if (!Mailer::sendActivationEmail($user['email'], $user['display_name'], $token)) {
+            Response::error('Could not send the activation email. Please retry.', 503);
+        }
 
         Response::json([
             'message' => 'A new activation link has been sent to your email.'
@@ -214,7 +217,8 @@ class AuthController {
         if ($user) {
             $otp = Auth::generateOtp(6);
             $otpHash = Auth::hashPassword($otp);
-            $expiresAt = date('Y-m-d H:i:s', time() + 900); // 15 mins
+            $now = time();
+            $expiresAt = date('Y-m-d H:i:s', $now + 900);
 
             $upd = $db->prepare("
                 UPDATE users
@@ -222,18 +226,22 @@ class AuthController {
                     reset_otp_expires_at = :expires_at,
                     reset_otp_attempts = 0
                 WHERE id = :id
+                  AND (reset_otp_expires_at IS NULL OR reset_otp_expires_at <= :cooldown)
             ");
             $upd->execute([
                 ':otp_hash'   => $otpHash,
                 ':expires_at' => $expiresAt,
+                ':cooldown'   => date('Y-m-d H:i:s', $now + 900 - 60),
                 ':id'         => $user['id']
             ]);
 
-            Mailer::sendResetOtp($email, $user['display_name'], $otp);
+            if ($upd->rowCount() === 1 && !Mailer::sendResetOtp($email, $user['display_name'], $otp)) {
+                error_log('Password reset email delivery failed.');
+            }
         }
 
         Response::json([
-            'message' => 'If this email is registered, a 6-digit verification code has been dispatched.'
+            'message' => 'If your email is registered, check your inbox. You can request a new code after one minute.'
         ], 200, 'Password reset initiated');
     }
 

@@ -10,7 +10,11 @@ Desktop.ini
 
 # Environment variables
 .env
-.env.local
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
 
 # IDE / Editor files
 .idea/
@@ -22,7 +26,14 @@ Desktop.ini
 mysql/data/*
 !mysql/data/.gitkeep
 
+# Local databases
+*.sqlite
+*.sqlite3
+*.db
+
 # Archive and temp files
 *.zip
 *.tar.gz
+
+# Logs
 *.log
