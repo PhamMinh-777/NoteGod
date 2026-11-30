@@ -4,6 +4,10 @@
 
 ## Triển khai email trên Render
 
+Để bật xác nhận đổi mật khẩu bằng OTP trên trang hồ sơ, chọn database FinalNote
+trong Railway và chạy `mysql/sql/02_password_change_requests.sql` trước khi deploy.
+Script tạo bảng cho yêu cầu đổi mật khẩu và có thể chạy lại trên database hiện có.
+
 Web service dùng Dockerfile `backend/Dockerfile` với build context ở gốc repo.
 Trong Render → Environment, cấu hình các biến sau rồi triển khai commit mới.
 

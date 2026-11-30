@@ -46,7 +46,11 @@ include __DIR__.'/partials/head.php';
 
   <section class="pref-card">
     <h2>Change password</h2>
+    <?php if (empty($currentUser['email_verified_at'])): ?>
+    <p>Verify your email before changing your password. <a href="/">Open your notes to resend the activation email.</a></p>
+    <?php else: ?>
     <form id="pw-form" novalidate>
+      <div id="pw-credentials">
       <div class="form-group">
         <label for="pw-current">Current password</label>
         <input id="pw-current" type="password" class="form-control" autocomplete="current-password">
@@ -59,9 +63,18 @@ include __DIR__.'/partials/head.php';
         <label for="pw-new2">Confirm new password</label>
         <input id="pw-new2" type="password" class="form-control" autocomplete="new-password">
       </div>
+      </div>
+      <div id="pw-code-step" class="d-none">
+        <p id="pw-delivery"></p>
+        <label for="pw-code">Verification code</label>
+        <input id="pw-code" class="form-control mb-2" type="text" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
+      </div>
       <div id="pw-msg" class="alert d-none py-2" role="alert"></div>
-      <button class="btn btn-primary" type="submit">Change password</button>
+      <button id="pw-submit" class="btn btn-primary" type="submit">Send verification code</button>
+      <button id="pw-resend" class="btn btn-link d-none" type="button">Resend code</button>
+      <button id="pw-edit" class="btn btn-link d-none" type="button">Start over</button>
     </form>
+    <?php endif; ?>
   </section>
 
   <section class="pref-card">

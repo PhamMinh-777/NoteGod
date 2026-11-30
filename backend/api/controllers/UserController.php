@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/../helpers/Response.php';
 require_once __DIR__ . '/../helpers/Auth.php';
+require_once __DIR__ . '/../helpers/Mailer.php';
 require_once __DIR__ . '/../../config/database.php';
 
 class UserController {
@@ -136,9 +137,9 @@ class UserController {
     }
 
     /**
-     * POST /api/user/change-password
+     * POST /api/user/change-password/request
      */
-    public static function changePassword(): void {
+    public static function requestPasswordChange(): void {
         $currentUser = Auth::requireAuth();
         $data = json_decode(file_get_contents('php://input'), true) ?? $_POST;
 
@@ -146,7 +147,7 @@ class UserController {
         $newPassword     = $data['new_password'] ?? ($data['password'] ?? '');
         $confirmPassword = $data['confirm_password'] ?? ($data['password2'] ?? '');
 
-        if (empty($currentPassword) || empty($newPassword)) {
+        if (!is_string($currentPassword) || !is_string($newPassword) || !$currentPassword || !$newPassword) {
             Response::error('Current password and new password are required.', 400);
         }
         if (strlen($newPassword) < 8) {
@@ -160,21 +161,86 @@ class UserController {
         }
 
         $db = getDb();
-        $stmt = $db->prepare("SELECT password_hash FROM users WHERE id = :id LIMIT 1");
-        $stmt->execute([':id' => $currentUser['id']]);
-        $user = $stmt->fetch();
+        $user = self::lockPasswordChangeAccount($db, (int)$currentUser['id']);
 
-        if (!$user || !Auth::verifyPassword($currentPassword, $user['password_hash'])) {
+        if (!Auth::verifyPassword($currentPassword, $user['password_hash'])) {
+            $db->rollBack();
             Response::error('Current password is incorrect.', 401);
         }
 
-        $newHash = Auth::hashPassword($newPassword);
-        $upd = $db->prepare("UPDATE users SET password_hash = :hash WHERE id = :id");
-        $upd->execute([
-            ':hash' => $newHash,
-            ':id'   => $currentUser['id']
-        ]);
+        $cooldown = $db->prepare("SELECT 1 FROM password_change_requests
+            WHERE user_id = ? AND requested_at > UTC_TIMESTAMP() - INTERVAL 60 SECOND");
+        $id = $currentUser['id'];
+        $cooldown->execute([$id]);
+        if ($cooldown->fetchColumn()) {
+            $db->rollBack();
+            Response::error('Please wait 60 seconds between code requests.', 429);
+        }
+        $otp = Auth::generateOtp();
+        $otpHash = Auth::hashPassword($otp);
+        $db->prepare('DELETE FROM password_change_requests WHERE user_id = ?')->execute([$id]);
+        $db->prepare("INSERT INTO password_change_requests
+            (user_id, session_hash, account_state, otp_hash, new_password_hash, requested_at, expires_at)
+            VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP() + INTERVAL 5 MINUTE)")
+            ->execute([$id, hash('sha256', session_id()), self::accountState($user), $otpHash,
+                Auth::hashPassword($newPassword)]);
+        $db->commit();
 
+        if (!Mailer::sendPasswordChangeOtp($user['email'], $otp)) {
+            $db->prepare('DELETE FROM password_change_requests WHERE user_id = ? AND otp_hash = ?')
+                ->execute([$id, $otpHash]);
+            Response::error('Could not send the verification code. Please try again.', 503);
+        }
+        [$local, $domain] = explode('@', $user['email'], 2);
+        Response::json(['masked_email' => substr($local, 0, 1) . '***@' . $domain], 200, 'Verification code sent');
+    }
+
+    private static function lockPasswordChangeAccount(PDO $db, int $id): array {
+        $db->beginTransaction();
+        $stmt = $db->prepare('SELECT email, email_verified_at, password_hash FROM users WHERE id = ? FOR UPDATE');
+        $stmt->execute([$id]);
+        $user = $stmt->fetch();
+        if (!$user || !$user['email_verified_at']) {
+            $db->rollBack();
+            Response::error('Verify your email before changing your password.', 403);
+        }
+        return $user;
+    }
+
+    private static function accountState(array $user): string {
+        return hash('sha256', $user['email'] . ':' . $user['password_hash']);
+    }
+
+    public static function confirmPasswordChange(): void {
+        $id = Auth::requireAuth()['id'];
+        $data = json_decode(file_get_contents('php://input'), true) ?? $_POST;
+        $otp = $data['otp'] ?? '';
+        if (!is_string($otp) || !preg_match('/^[0-9]{6}$/D', $otp)) {
+            Response::error('Enter the six-digit verification code.', 400);
+        }
+        $db = getDb();
+        $user = self::lockPasswordChangeAccount($db, (int)$id);
+        $stmt = $db->prepare('SELECT attempts, otp_hash, new_password_hash FROM password_change_requests
+            WHERE user_id = ? AND session_hash = ? AND account_state = ? AND expires_at > UTC_TIMESTAMP() FOR UPDATE');
+        $stmt->execute([$id, hash('sha256', session_id()), self::accountState($user)]);
+        $request = $stmt->fetch();
+        if (!$request) {
+            $db->rollBack();
+            Response::error('No active code for this session. Request a new code.', 400);
+        }
+        if ($request['attempts'] >= 5) {
+            $db->rollBack();
+            Response::error('Too many attempts. Request a new code.', 429);
+        }
+        if (!Auth::verifyPassword($otp, $request['otp_hash'])) {
+            $db->prepare('UPDATE password_change_requests SET attempts = attempts + 1 WHERE user_id = ?')
+                ->execute([$id]);
+            $db->commit();
+            Response::error('Incorrect verification code.', 400);
+        }
+        $db->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([$request['new_password_hash'], $id]);
+        $db->prepare('DELETE FROM password_change_requests WHERE user_id = ?')->execute([$id]);
+        $db->commit();
         Response::json(null, 200, 'Password changed successfully');
     }
 

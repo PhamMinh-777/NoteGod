@@ -11,6 +11,7 @@ require_once __DIR__ . '/controllers/UserController.php';
 require_once __DIR__ . '/controllers/NoteController.php';
 require_once __DIR__ . '/controllers/LabelController.php';
 require_once __DIR__ . '/controllers/AttachmentController.php';
+require_once __DIR__ . '/controllers/AiController.php';
 
 // Enable CORS if requested
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '*';
@@ -90,8 +91,11 @@ if ($uri === '/api/user/profile' && ($method === 'PATCH' || $method === 'POST'))
 if ($uri === '/api/user/avatar' && $method === 'DELETE') {
     UserController::removeAvatar();
 }
-if ($uri === '/api/user/change-password' && $method === 'POST') {
-    UserController::changePassword();
+if ($uri === '/api/user/change-password/request' && $method === 'POST') {
+    UserController::requestPasswordChange();
+}
+if ($uri === '/api/user/change-password/confirm' && $method === 'POST') {
+    UserController::confirmPasswordChange();
 }
 if ($uri === '/api/user/preferences' && ($method === 'PUT' || $method === 'POST')) {
     UserController::updatePreferences();
@@ -122,6 +126,9 @@ if (preg_match('#^/api/notes/(\d+)/attachments$#', $uri, $m) && $method === 'POS
 }
 if (preg_match('#^/api/attachments/(\d+)$#', $uri, $m) && $method === 'DELETE') {
     AttachmentController::delete((int)$m[1]);
+}
+if ($uri === '/api/ai/summarize' && $method === 'POST') {
+    AiController::summarize();
 }
 
 // ---------------------------------------------------------------------

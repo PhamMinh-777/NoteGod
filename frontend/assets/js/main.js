@@ -817,8 +817,17 @@ async function initProfile() {
   });
 
   // --- change password ---
-  $('#pw-form').on('submit', async function (e) {
-    e.preventDefault();
+  let awaitingCode = false;
+  let resendTimer;
+  function passwordStep(verify) {
+    awaitingCode = verify;
+    $('#pw-credentials').toggleClass('d-none', verify);
+    $('#pw-code-step, #pw-edit, #pw-resend').toggleClass('d-none', !verify);
+    $('#pw-submit').text(verify ? 'Confirm password change' : 'Send verification code');
+    $('#pw-code').val('');
+    $(verify ? '#pw-code' : '#pw-current').trigger('focus');
+  }
+  async function requestCode() {
     const cur = $('#pw-current').val(), p1 = $('#pw-new').val(), p2 = $('#pw-new2').val();
     if (!cur) return msg('#pw-msg', 'Enter your current password.');
     if (p1.length < 8) return msg('#pw-msg', 'New password must be at least 8 characters.');
@@ -826,14 +835,45 @@ async function initProfile() {
     if (p1 === cur) return msg('#pw-msg', 'New password must be different from the current one.');
 
     try {
-      await api('/user/change-password', {
+      $('#pw-form button').prop('disabled', true);
+      const res = await api('/user/change-password/request', {
         method: 'POST',
         body: JSON.stringify({ current_password: cur, new_password: p1, confirm_password: p2 })
       });
+      passwordStep(true);
+      $('#pw-msg').addClass('d-none');
+      $('#pw-delivery').text('Code sent to ' + res.data.masked_email + '. It expires in 5 minutes. You can resend after 60 seconds.');
+      clearTimeout(resendTimer);
+      resendTimer = setTimeout(() => { resendTimer = null; $('#pw-resend').prop('disabled', false); }, 60000);
+    } catch (err) {
+      msg('#pw-msg', err.message || 'Could not send the verification code.');
+    } finally {
+      $('#pw-form button').prop('disabled', false);
+      $('#pw-resend').prop('disabled', Boolean(resendTimer));
+    }
+  }
+  $('#pw-resend').on('click', requestCode);
+  $('#pw-edit').on('click', () => {
+    $('#pw-form')[0].reset();
+    $('#pw-msg').addClass('d-none');
+    passwordStep(false);
+  });
+  $('#pw-form').on('submit', async function (e) {
+    e.preventDefault();
+    if (!awaitingCode) return requestCode();
+    const otp = $('#pw-code').val().trim();
+    if (!/^\d{6}$/.test(otp)) return msg('#pw-msg', 'Enter the six-digit code.');
+    try {
+      $('#pw-form button').prop('disabled', true);
+      await api('/user/change-password/confirm', { method: 'POST', body: JSON.stringify({ otp }) });
       this.reset();
+      passwordStep(false);
       msg('#pw-msg', 'Password changed successfully.', true);
     } catch (err) {
-      msg('#pw-msg', err.message || 'Current password is incorrect.');
+      msg('#pw-msg', err.message || 'Could not confirm the password change.');
+    } finally {
+      $('#pw-form button').prop('disabled', false);
+      $('#pw-resend').prop('disabled', Boolean(resendTimer));
     }
   });
 
@@ -917,18 +957,36 @@ function initSummary(getText) { // states: idle, loading, done (regenerate), err
   function setAi(state, text) {
     const $b = $('#ai-body').removeClass('err');
     if (state === 'loading') $b.html('<span class="ai-spin"></span>Summarizing...');
-    if (state === 'done') $b.removeClass('text-muted').text(text);
-    if (state === 'short') $b.addClass('text-muted').text(`This note is too short to summarize. Write at least ${MIN_WORDS} words.`);
-    if (state === 'error') $b.addClass('err').text('Could not generate a summary. Please try again.');
+    if (state === 'done') $b.removeClass('text-muted').css('white-space', 'pre-line').text(text);
+    if (state === 'short') $b.addClass('text-muted').css('white-space', '').text(`This note is too short to summarize. Write at least ${MIN_WORDS} words.`);
+    if (state === 'error') $b.addClass('err').css('white-space', '').text(text || 'Could not generate a summary. Please try again.');
     $('#ai-run').prop('disabled', state === 'loading')
       .text(state === 'done' ? 'Regenerate' : state === 'error' ? 'Try again' : 'Summarize');
   }
-  $('#ai-run').on('click', () => {
+  $('#ai-run').on('click', async () => {
     if (busy) return;
     const text = getText();
     if (wordCount(text) < MIN_WORDS) return setAi('short');
     busy = true; setAi('loading');
-    mockSummary(text).then(s => setAi('done', s)).catch(() => setAi('error')).finally(() => busy = false);
+    try {
+      let summary;
+      if (USE_MOCK) {
+        summary = await mockSummary(text);
+      } else {
+        const title = ($('#note-title').val() || '').trim();
+        const res = await api('/ai/summarize', {
+          method: 'POST',
+          body: JSON.stringify({ title, text })
+        });
+        summary = res.data?.summary || '';
+      }
+      if (!summary) throw new Error('Empty summary returned.');
+      setAi('done', summary);
+    } catch (err) {
+      setAi('error', err?.message);
+    } finally {
+      busy = false;
+    }
   });
 }
 

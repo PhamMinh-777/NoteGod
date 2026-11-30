@@ -9,6 +9,7 @@ services:
             - ./mysql/data:/var/lib/mysql # nếu để dòng này thì dòng bên dưới sẽ không có tác dụng
             - ./mysql/sql/:/docker-entrypoint-initdb.d/
         environment:
+            MYSQL_DATABASE: finalnote
             MYSQL_ROOT_PASSWORD: root
             MYSQL_USER: user
             MYSQL_PASSWORD: user
@@ -35,6 +36,8 @@ services:
             - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-https://developers.google.com/oauthplayground}
             - APP_BASE_URL=${APP_BASE_URL:-http://localhost:8080}
             - MAIL_FROM_NAME=${MAIL_FROM_NAME:-FinalNote}
+            - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+            - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
         depends_on:
             - "mysql-server"
     phpmyadmin:

@@ -33,9 +33,12 @@ class Mailer {
         return self::send($toEmail, $subject, $html);
     }
 
-    /**
-     * Send password reset OTP email
-     */
+    public static function sendPasswordChangeOtp(string $email, string $otp): bool {
+        return self::send($email, 'Confirm your FinalNote password change',
+            "<p>Use <strong>{$otp}</strong> to confirm your password change in FinalNote.</p>"
+            . '<p>This code expires in 5 minutes. If you did not request this change, do not share the code.</p>');
+    }
+
     public static function sendResetOtp(string $toEmail, string $displayName, string $otp): bool {
         $displayName = htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8');
         $subject = "Your NoteGod Password Reset Code: {$otp}";
