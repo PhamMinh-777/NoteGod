@@ -129,28 +129,44 @@ class NoteController {
     /** GET /api/notes/{id} */
     public static function getOne(int $id): void {
         $user = Auth::requireAuth();
+        Auth::startSession();
+
         $db = getDb();
 
         $stmt = $db->prepare("
-            SELECT id, title, content_rich, plain_text_content, color, is_pinned, is_locked, updated_at
+            SELECT id, title, content_rich, plain_text_content, color,
+                is_pinned, is_locked, updated_at
             FROM notes
             WHERE id = :id AND owner_id = :uid AND deleted_at IS NULL
         ");
         $stmt->execute([':id' => $id, ':uid' => $user['id']]);
         $r = $stmt->fetch();
+
         if (!$r) {
             Response::error('Note not found.', 404);
         }
 
         $locked = (bool)$r['is_locked'];
-        $files = self::filesFor($db, $id);
+
+        // Check whether this note has been unlocked in the current session.
+        $unlocked = !$locked ||
+            !empty($_SESSION['unlocked_notes'][$id]);
+
+        // Only load note contents and attachments after unlocking.
+        $files = $unlocked ? self::filesFor($db, $id) : [];
+
         Response::json(['note' => [
             'id'          => (int)$r['id'],
             'title'       => $r['title'],
-            'html'        => $locked ? '' : self::cleanHtml((string)$r['content_rich']),
-            'body'        => $locked ? '' : (string)$r['plain_text_content'],
+            'html'        => $unlocked
+                ? self::cleanHtml((string)$r['content_rich'])
+                : '',
+            'body'        => $unlocked
+                ? (string)$r['plain_text_content']
+                : '',
             'pinned'      => (bool)$r['is_pinned'],
             'locked'      => $locked,
+            'unlocked'    => $unlocked,
             'shared'      => null,
             'color'       => $r['color'] ?: 'default',
             'attachments' => count($files),
@@ -159,6 +175,7 @@ class NoteController {
             'updated'     => date('c', strtotime($r['updated_at'])),
         ]]);
     }
+
 
     /** POST /api/notes */
     public static function create(): void {
@@ -212,11 +229,13 @@ class NoteController {
     /** PUT /api/notes/{id} */
     public static function update(int $id): void {
         $user = Auth::requireAuth();
+        Auth::startSession();
+
         $data = self::readJson();
         $db = getDb();
 
         $check = $db->prepare("
-            SELECT id FROM notes
+            SELECT id, is_locked FROM notes
             WHERE id = :id AND owner_id = :uid AND deleted_at IS NULL
         ");
         $check->execute([
@@ -224,8 +243,18 @@ class NoteController {
             ':uid' => $user['id']
         ]);
 
-        if (!$check->fetch()) {
+        $existing = $check->fetch();
+
+        if (!$existing) {
             Response::error('Note not found.', 404);
+        }
+
+        // Prevent editing a locked note before it has been unlocked.
+        if (
+            (bool)$existing['is_locked'] &&
+            empty($_SESSION['unlocked_notes'][$id])
+        ) {
+            Response::error('Please unlock this note before editing.', 403);
         }
 
         $title = trim((string)($data['title'] ?? ''));
@@ -295,4 +324,192 @@ class NoteController {
 
         Response::json(['pinned' => $pin]);
     }
+
+
+    /** Check that the note belongs to the logged-in user. */
+    private static function checkNoteOwnership(PDO $db, int $id, int $uid): void {
+        $stmt = $db->prepare("
+            SELECT id FROM notes
+            WHERE id = :id AND owner_id = :uid AND deleted_at IS NULL
+        ");
+        $stmt->execute([':id' => $id, ':uid' => $uid]);
+
+        if (!$stmt->fetch()) {
+            Response::error('Note not found.', 404);
+        }
+    }
+
+    /** POST /api/notes/{id}/password */
+    public static function setPassword(int $id): void {
+        $user = Auth::requireAuth();
+        Auth::startSession();
+
+        $data = self::readJson();
+        $newPassword = (string)($data['new_password'] ?? '');
+        $currentPassword = (string)($data['current_password'] ?? '');
+
+        if (strlen($newPassword) < 4) {
+            Response::error('Password must be at least 4 characters.', 400);
+        }
+
+        $db = getDb();
+        self::checkNoteOwnership($db, $id, (int)$user['id']);
+
+        $stmt = $db->prepare("
+            SELECT password_hash FROM note_passwords WHERE note_id = :id
+        ");
+        $stmt->execute([':id' => $id]);
+        $existing = $stmt->fetch();
+
+        if ($existing) {
+            if (
+                $currentPassword === '' ||
+                !Auth::verifyPassword($currentPassword, $existing['password_hash'])
+            ) {
+                Response::error('Current password is incorrect.', 401);
+            }
+        }
+
+        $hash = Auth::hashPassword($newPassword);
+
+        $db->beginTransaction();
+        try {
+            $stmt = $db->prepare("
+                INSERT INTO note_passwords
+                    (note_id, password_hash, failed_attempts, locked_until)
+                VALUES (:id, :hash, 0, NULL)
+                ON DUPLICATE KEY UPDATE
+                    password_hash = VALUES(password_hash),
+                    failed_attempts = 0,
+                    locked_until = NULL
+            ");
+            $stmt->execute([':id' => $id, ':hash' => $hash]);
+
+            $stmt = $db->prepare("
+                UPDATE notes SET is_locked = 1
+                WHERE id = :id AND owner_id = :uid
+            ");
+            $stmt->execute([':id' => $id, ':uid' => $user['id']]);
+
+            $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
+
+        $_SESSION['unlocked_notes'][$id] = true;
+
+        Response::json(['locked' => true], 200, 'Note password saved.');
+    }
+
+    /** DELETE /api/notes/{id}/password */
+    public static function removePassword(int $id): void {
+        $user = Auth::requireAuth();
+        Auth::startSession();
+
+        $data = self::readJson();
+        $currentPassword = (string)($data['current_password'] ?? '');
+
+        $db = getDb();
+        self::checkNoteOwnership($db, $id, (int)$user['id']);
+
+        $stmt = $db->prepare("
+            SELECT password_hash FROM note_passwords WHERE note_id = :id
+        ");
+        $stmt->execute([':id' => $id]);
+        $existing = $stmt->fetch();
+
+        if (
+            !$existing ||
+            !Auth::verifyPassword($currentPassword, $existing['password_hash'])
+        ) {
+            Response::error('Current password is incorrect.', 401);
+        }
+
+        $db->beginTransaction();
+        try {
+            $db->prepare("DELETE FROM note_passwords WHERE note_id = :id")
+                ->execute([':id' => $id]);
+
+            $db->prepare("
+                UPDATE notes SET is_locked = 0
+                WHERE id = :id AND owner_id = :uid
+            ")->execute([':id' => $id, ':uid' => $user['id']]);
+
+            $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
+
+        unset($_SESSION['unlocked_notes'][$id]);
+
+        Response::json(['locked' => false], 200, 'Note password removed.');
+    }
+
+    /** POST /api/notes/{id}/unlock */
+    public static function unlock(int $id): void {
+        $user = Auth::requireAuth();
+        Auth::startSession();
+
+        $data = self::readJson();
+        $password = (string)($data['password'] ?? '');
+
+        $db = getDb();
+        self::checkNoteOwnership($db, $id, (int)$user['id']);
+
+        $stmt = $db->prepare("
+            SELECT password_hash, failed_attempts, locked_until
+            FROM note_passwords WHERE note_id = :id
+        ");
+        $stmt->execute([':id' => $id]);
+        $record = $stmt->fetch();
+
+        if (!$record) {
+            Response::error('This note does not have a password.', 400);
+        }
+
+        if ($record['locked_until'] && strtotime($record['locked_until']) > time()) {
+            Response::error('Too many failed attempts. Please try again later.', 429);
+        }
+
+        if (!Auth::verifyPassword($password, $record['password_hash'])) {
+            $attempts = (int)$record['failed_attempts'] + 1;
+            $lockedUntil = null;
+
+            if ($attempts >= 5) {
+                $attempts = 0;
+                $lockedUntil = date('Y-m-d H:i:s', time() + 30);
+            }
+
+            $stmt = $db->prepare("
+                UPDATE note_passwords
+                SET failed_attempts = :attempts, locked_until = :until
+                WHERE note_id = :id
+            ");
+            $stmt->execute([
+                ':attempts' => $attempts,
+                ':until' => $lockedUntil,
+                ':id' => $id
+            ]);
+
+            Response::error('Incorrect password.', 401);
+        }
+
+        $stmt = $db->prepare("
+            UPDATE note_passwords
+            SET failed_attempts = 0, locked_until = NULL
+            WHERE note_id = :id
+        ");
+        $stmt->execute([':id' => $id]);
+
+        $_SESSION['unlocked_notes'][$id] = true;
+
+        Response::json(['unlocked' => true], 200, 'Note unlocked.');
+    }
+
 }

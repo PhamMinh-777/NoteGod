@@ -64,13 +64,6 @@ function saveNotes(list) { NOTES_CACHE = list; }
 
 
 /* ===== 3b. Note password + sharing helpers (mock; real hashing/cooldown belong on the server) ===== */
-const hashPw = s => { let h = 5381; for (const c of s) h = ((h << 5) + h + c.charCodeAt(0)) | 0; return 'h' + (h >>> 0).toString(16); };
-const checkPw = (n, pw) => n.pw ? hashPw(pw) === n.pw : pw === '1234'; // demo: the "Diary" note password is 1234
-const isUnlocked = id => sessionStorage.getItem('fn_unlocked_' + id) === '1';
-const setUnlocked = id => sessionStorage.setItem('fn_unlocked_' + id, '1');
-const MAX_TRIES = 5, COOLDOWN_MS = 30000;
-const lockInfo = id => JSON.parse(localStorage.getItem('fn_lock_' + id) || '{"tries":0,"until":0}');
-const saveLockInfo = (id, o) => localStorage.setItem('fn_lock_' + id, JSON.stringify(o));
 const MOCK_USERS = ['linh@example.com', 'minh@example.com', 'an@example.com']; // registered accounts
 const escAttr = s => esc(s).replace(/"/g, '&quot;');
 const fmtDate = d => new Date(d).toLocaleString('en-GB',
@@ -237,35 +230,40 @@ function renderLabelManager() {
   }).join('') : '<li class="list-group-item px-0 text-muted">No labels yet. Add one above.</li>');
 }
 
-function openUnlock(id) {
-  let tick, wasCooling = false;
-  const refresh = () => {
-    const left = Math.ceil((lockInfo(id).until - Date.now()) / 1000), cooling = left > 0;
-    $('#unlock-pw, #unlock-submit').prop('disabled', cooling);
-    if (cooling) $('#unlock-error').removeClass('d-none').text(`Too many wrong attempts. Try again in ${left}s.`);
-    else if (wasCooling) { $('#unlock-error').addClass('d-none'); $('#unlock-pw').trigger('focus'); }
-    wasCooling = cooling;
-  };
-  $('#unlock-pw').val(''); $('#unlock-error').addClass('d-none');
-  refresh(); tick = setInterval(refresh, 500);
-  $('#unlock-modal').off('hidden.bs.modal shown.bs.modal')
-    .on('hidden.bs.modal', () => clearInterval(tick))
-    .on('shown.bs.modal', () => $('#unlock-pw').trigger('focus'));
-  $('#unlock-form').off('submit').on('submit', function (e) {
-    e.preventDefault();
-    if (lockInfo(id).until > Date.now()) return;
-    const n = loadNotes().find(x => x.id === id);
-    if (n && checkPw(n, $('#unlock-pw').val())) {
-      saveLockInfo(id, { tries: 0, until: 0 }); setUnlocked(id);
-      location.href = '/editor.php?id=' + id; return;
-    }
-    const info = lockInfo(id); info.tries++;
-    if (info.tries >= MAX_TRIES) { info.tries = 0; info.until = Date.now() + COOLDOWN_MS; saveLockInfo(id, info); refresh(); }
-    else { saveLockInfo(id, info);
-      $('#unlock-error').removeClass('d-none').text(`Wrong password. ${MAX_TRIES - info.tries} tries left.`); }
-    $('#unlock-pw').val('').trigger('focus');
-  });
+async function openUnlock(id) {
+  $('#unlock-pw').val('');
+  $('#unlock-error').addClass('d-none');
   $('#unlock-modal').modal('show');
+
+  $('#unlock-modal').off('shown.bs.modal')
+    .on('shown.bs.modal', () => $('#unlock-pw').trigger('focus'));
+
+  $('#unlock-form').off('submit').on('submit', async function (e) {
+    e.preventDefault();
+
+    const password = $('#unlock-pw').val();
+    const $btn = $('#unlock-submit').prop('disabled', true);
+
+    $('#unlock-error').addClass('d-none');
+
+    try {
+      await api('/notes/' + id + '/unlock', {
+        method: 'POST',
+        body: JSON.stringify({ password })
+      });
+
+      location.href = '/editor.php?id=' + id;
+
+    } catch (err) {
+      $('#unlock-error')
+        .removeClass('d-none')
+        .text(err.message || 'Incorrect password.');
+      $('#unlock-pw').val('').trigger('focus');
+
+    } finally {
+      $btn.prop('disabled', false);
+    }
+  });
 }
 
 function initNotes() {
@@ -316,10 +314,13 @@ function initNotes() {
     renderSidebarLabels(); renderFeed();
   });
   $(document).on('click', '.note-card', function () {
-  const id = +$(this).data('id');
-  if ($(this).hasClass('note-locked') && !isUnlocked(id)) return openUnlock(id); // locked: ask for password
-  location.href = '/editor.php?id=' + id;
+    const id = +$(this).data('id');
+    if ($(this).hasClass('note-locked')) {
+      return openUnlock(id);
+    }
+    location.href = '/editor.php?id=' + id;
 });
+
 
   // --- label manager ---
   const labelErr = m => $('#label-error').removeClass('d-none').text(m);
@@ -505,7 +506,10 @@ async function initEditor() {
   }
   note.files = note.files || [];
   note.recipients = note.recipients || [];
-  if (note.locked) { location.href = '/'; return; } // locked notes come in Phase 4
+  if (note.locked && !note.unlocked) {
+    location.href = '/';
+    return;
+  }
   const readOnly = note.shared === 'read';
   let timer, pending = false, inFlight = false, dirty = false, deleted = false;
 
@@ -650,19 +654,72 @@ async function initEditor() {
     $('#lock-modal').modal('show');
   });
   $('input[name=lock-mode]').on('change', function () { setLockMode(this.value); });
-  $('#lock-form').on('submit', function (e) {
+
+  $('#lock-form').off('submit').on('submit', async function (e) {
     e.preventDefault();
+
     const err = m => $('#lock-error').removeClass('d-none').text(m);
-    const cur = $('#lock-current').val(), p1 = $('#lock-new').val(), p2 = $('#lock-new2').val();
-    if (lockMode !== 'enable' && !checkPw(note, cur)) return err('Current password is incorrect.');
-    if (lockMode !== 'disable') {
-      if (p1.length < 4) return err('Password must be at least 4 characters.');
-      if (p1 !== p2) return err('Passwords do not match.');
+
+    const cur = $('#lock-current').val();
+    const p1 = $('#lock-new').val();
+    const p2 = $('#lock-new2').val();
+
+    $('#lock-error').addClass('d-none');
+
+    if (lockMode !== 'enable' && !cur) {
+      return err('Please enter your current password.');
     }
-    if (lockMode === 'disable') { note.locked = false; delete note.pw; }
-    else { note.locked = true; note.pw = hashPw(p1); }
-    setUnlocked(note.id); syncLock(); touch();
-    $('#lock-modal').modal('hide');
+
+    if (lockMode !== 'disable') {
+      if (p1.length < 4) {
+        return err('Password must be at least 4 characters.');
+      }
+
+      if (p1 !== p2) {
+        return err('Passwords do not match.');
+      }
+    }
+
+    try {
+      // Save the note first if it has not been created yet.
+      if (!note.id) {
+        await persist();
+      }
+
+      if (!note.id) {
+        throw new Error('Could not save the note. Please try again.');
+      }
+
+      if (lockMode === 'disable') {
+        await api('/notes/' + note.id + '/password', {
+          method: 'DELETE',
+          body: JSON.stringify({
+            current_password: cur
+          })
+        });
+
+        note.locked = false;
+        note.unlocked = false;
+
+      } else {
+        await api('/notes/' + note.id + '/password', {
+          method: 'POST',
+          body: JSON.stringify({
+            current_password: cur,
+            new_password: p1
+          })
+        });
+
+        note.locked = true;
+        note.unlocked = true;
+      }
+
+      syncLock();
+      $('#lock-modal').modal('hide');
+
+    } catch (error) {
+      err(error.message || 'Something went wrong. Please try again.');
+    }
   });
 
   // --- sharing: recipients, permissions, revoke ---
