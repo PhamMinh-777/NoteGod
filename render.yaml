@@ -7,8 +7,8 @@ services:
     dockerContext: .
     healthCheckPath: /health
     envVars:
-      - key: MAIL_DRIVER
-        value: gmail
+      - key: GOOGLE_REDIRECT_URI
+        value: https://developers.google.com/oauthplayground
       - key: GMAIL_USER
         sync: false
       - key: GOOGLE_CLIENT_ID

@@ -51,16 +51,22 @@ class AuthController {
             INSERT INTO users (email, display_name, password_hash, verification_token, email_verified_at)
             VALUES (:email, :display_name, :password_hash, :verification_token, NULL)
         ");
-        $insertStmt->execute([
-            ':email'              => strtolower($email),
-            ':display_name'       => $displayName,
-            ':password_hash'      => $passwordHash,
-            ':verification_token' => $verificationToken,
-        ]);
+        try {
+            $insertStmt->execute([
+                ':email'              => strtolower($email),
+                ':display_name'       => $displayName,
+                ':password_hash'      => $passwordHash,
+                ':verification_token' => $verificationToken,
+            ]);
+        } catch (PDOException $e) {
+            if ((int)($e->errorInfo[1] ?? 0) === 1062) {
+                Response::error('An account with this email already exists.', 409, ['email' => 'Duplicate']);
+            }
+            throw $e;
+        }
 
         $newUserId = (int)$db->lastInsertId();
 
-        // Send activation email asynchronously / via mailer
         $emailSent = Mailer::sendActivationEmail($email, $displayName, $verificationToken);
 
         // Auto-login newly registered user
@@ -173,7 +179,11 @@ class AuthController {
     public static function resendVerification(): void {
         $currentUser = Auth::requireAuth();
         $db = getDb();
-        $stmt = $db->prepare("SELECT id, email, display_name, email_verified_at FROM users WHERE id = :id LIMIT 1");
+        // Keep the existing link usable if a resend fails. Populate missing tokens on older accounts.
+        $init = $db->prepare("UPDATE users SET verification_token = :token
+            WHERE id = :id AND email_verified_at IS NULL AND (verification_token IS NULL OR verification_token = '')");
+        $init->execute([':token' => Auth::generateToken(32), ':id' => $currentUser['id']]);
+        $stmt = $db->prepare("SELECT id, email, display_name, email_verified_at, verification_token FROM users WHERE id = :id LIMIT 1");
         $stmt->execute([':id' => $currentUser['id']]);
         $user = $stmt->fetch();
 
@@ -184,11 +194,7 @@ class AuthController {
             Response::error('Account is already activated.', 400);
         }
 
-        $token = Auth::generateToken(32);
-        $upd = $db->prepare("UPDATE users SET verification_token = :token WHERE id = :id");
-        $upd->execute([':token' => $token, ':id' => $user['id']]);
-
-        if (!Mailer::sendActivationEmail($user['email'], $user['display_name'], $token)) {
+        if (!Mailer::sendActivationEmail($user['email'], $user['display_name'], $user['verification_token'])) {
             Response::error('Could not send the activation email. Please retry.', 503);
         }
 
@@ -235,8 +241,8 @@ class AuthController {
                 ':id'         => $user['id']
             ]);
 
-            if ($upd->rowCount() === 1 && !Mailer::sendResetOtp($email, $user['display_name'], $otp)) {
-                error_log('Password reset email delivery failed.');
+            if ($upd->rowCount() === 1) {
+                Mailer::sendResetOtp($email, $user['display_name'], $otp);
             }
         }
 

@@ -2,6 +2,25 @@
 
 Đồ án môn Lập trình Web (Final Project) - Trường Đại học Tôn Đức Thắng (TDTU).
 
+## Triển khai email trên Render
+
+Web service dùng Dockerfile `backend/Dockerfile` với build context ở gốc repo.
+Trong Render → Environment, cấu hình các biến sau rồi triển khai commit mới.
+
+| Biến | Giá trị |
+|---|---|
+| `GMAIL_USER` | Địa chỉ Gmail đã cấp quyền gửi thư |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Thông tin của OAuth client thuộc project đã bật Gmail API |
+| `GOOGLE_REFRESH_TOKEN` | Refresh token của cùng client và hộp thư, có scope `https://www.googleapis.com/auth/gmail.send` |
+| `GOOGLE_REDIRECT_URI` | URI đã đăng ký khi cấp quyền, mặc định là `https://developers.google.com/oauthplayground`. Google chỉ dùng URI này trong luồng cấp quyền ban đầu. |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` | Giữ cấu hình MySQL Railway của dịch vụ |
+| `APP_BASE_URL` | Tùy chọn cho tên miền riêng. Liên kết kích hoạt mặc định dùng `RENDER_EXTERNAL_URL`. |
+
+Backend tự đổi refresh token lấy access token và gửi thư qua Gmail REST API trên HTTPS.
+Có thể gỡ cấu hình SMTP và `MAIL_DRIVER` cũ. Giữ các giá trị OAuth thật trong Render Environment hoặc file `.env` local.
+Sau khi deploy, kiểm tra đăng ký, gửi lại liên kết kích hoạt và đặt lại mật khẩu bằng hộp thư thử nghiệm.
+Trong Render Logs, lọc `mail.delivery_failed` và xem trường `stage` để phân biệt lỗi lấy token (`oauth`) và lỗi gửi thư (`gmail`).
+
 ---
 
 ## 📁 Cấu trúc Thư mục Dự án (Project Directory Structure)

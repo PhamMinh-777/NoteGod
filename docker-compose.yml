@@ -28,18 +28,12 @@ services:
             - DB_NAME=finalnote
             - DB_USER=root
             - DB_PASS=root
-            - MAIL_DRIVER=${MAIL_DRIVER:-log}
             - GMAIL_USER=${GMAIL_USER:-}
             - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
             - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
             - GOOGLE_REFRESH_TOKEN=${GOOGLE_REFRESH_TOKEN:-}
+            - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-https://developers.google.com/oauthplayground}
             - APP_BASE_URL=${APP_BASE_URL:-http://localhost:8080}
-            - MAIL_HOST=${MAIL_HOST:-smtp.gmail.com}
-            - MAIL_PORT=${MAIL_PORT:-587}
-            - MAIL_ENCRYPTION=${MAIL_ENCRYPTION:-tls}
-            - MAIL_USERNAME=${MAIL_USERNAME:-}
-            - MAIL_PASSWORD=${MAIL_PASSWORD:-}
-            - MAIL_FROM_ADDRESS=${MAIL_FROM_ADDRESS:-noreply@finalnote.tdtu.edu.vn}
             - MAIL_FROM_NAME=${MAIL_FROM_NAME:-FinalNote}
         depends_on:
             - "mysql-server"
