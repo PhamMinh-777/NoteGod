@@ -14,3 +14,8 @@
   <link rel="stylesheet" href="/assets/css/style.css">
 </head>
 <body data-page="<?= htmlspecialchars($page) ?>">
+<?php if (in_array($page, ['notes', 'editor'], true)): ?>
+<div id="page-user-error" class="alert alert-warning d-none" role="alert">
+  Couldn't load your account. Check your connection and <a href="">reload this page</a>.
+</div>
+<?php endif; ?>

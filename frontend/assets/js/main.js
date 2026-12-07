@@ -34,6 +34,20 @@ const setUser = u => {
   store().setItem('fn_user', JSON.stringify(u));
 };
 
+async function restorePageUser() {
+  const cached = getUser();
+  if (cached) return cached;
+  try {
+    const { data } = await api('/auth/me');
+    setUser(data.user);
+    return data.user;
+  } catch (err) {
+    if (err.status === 401) location.replace('/auth/login.php');
+    else $('#page-user-error').removeClass('d-none');
+    return null;
+  }
+}
+
 async function api(endpoint, options = {}) {
   const defaults = {
     headers: {
@@ -266,9 +280,9 @@ async function openUnlock(id) {
   });
 }
 
-function initNotes() {
-  const user = getUser();
-  if (!user) { location.href = '/auth/login.php'; return; } // logged-out redirect
+async function initNotes() {
+  const user = await restorePageUser();
+  if (!user) return;
 
   applyAvatar($('#user-avatar'), user.name);
   $('#user-name').text(user.email);
@@ -494,7 +508,8 @@ function initVerify() {
 const NOTE_COLORS = ['default', 'lavender', 'butter', 'mint', 'rose', 'sky'];
 
 async function initEditor() {
-  if (!getUser()) { location.href = '/auth/login.php'; return; }
+  const user = await restorePageUser();
+  if (!user) return;
   const id = +new URLSearchParams(location.search).get('id') || 0;
   let note;
   if (id) {
@@ -741,7 +756,7 @@ async function initEditor() {
     const err = m => $('#share-error').removeClass('d-none').text(m);
     const email = $('#share-email').val().trim().toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(email)) return err('Enter a valid email.');
-    if (email === getUser().email.toLowerCase()) return err("You can't share a note with yourself.");
+    if (email === user.email.toLowerCase()) return err("You can't share a note with yourself.");
     if (!MOCK_USERS.includes(email)) return err('No registered user has this email.'); // TODO: server check
     if (note.recipients.some(r => r.email === email)) return err('Already shared with this person.');
     note.recipients.push({ email, perm: $('#share-perm').val(), at: new Date().toISOString() });
