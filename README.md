@@ -1,6 +1,6 @@
 # FinalNote - Cloud-Native Collaborative Note Taking
 
-Đồ án môn Lập trình Web (Final Project) - Trường Đại học Tôn Đức Thắng (TDTU).
+Web Programming course project (Final Project) - Ton Duc Thang University (TDTU).
 
 ## Triển khai email trên Render
 
@@ -27,99 +27,99 @@ Trong Render Logs, lọc `mail.delivery_failed` và xem trường `stage` để 
 
 ---
 
-## 📁 Cấu trúc Thư mục Dự án (Project Directory Structure)
+## 📁 Project Directory Structure
 
-Dự án được tái cấu trúc theo mô hình phân tầng rõ ràng, tách biệt giữa Giao diện (Frontend/UI), Cấu hình (Config), Dịch vụ API (Backend API), Cơ sở dữ liệu (Database) và Tài liệu kỹ thuật (Materials):
+The project has been reorganized into a clear, layered structure that separates the user interface (Frontend/UI), configuration (Config), API services (Backend API), database (Database), and static assets (Assets):
 
 ```text
 Final/
-├── docker-compose.yml          # Cấu hình khởi chạy Docker (PHP-Apache, MySQL, phpMyAdmin)
-├── .gitignore                  # Bỏ qua file rác hệ thống, zip, và thư mục dữ liệu mysql/data
-├── README.md                   # Tài liệu hướng dẫn dự án
+├── docker-compose.yml          # Docker startup configuration (PHP-Apache, MySQL, phpMyAdmin)
+├── .gitignore                  # Excludes system files, ZIP archives, and the mysql/data directory
+├── README.md                   # Project documentation
 │
-├── Materials/                  # Tài liệu đặc tả kỹ thuật và thiết kế
-│   ├── APISpecifications.docx  # Đặc tả toàn bộ RESTful API endpoints
-│   ├── ERD.docx                # Thiết kế cơ sở dữ liệu và bảo mật
-│   └── UXFlow.docx             # Sơ đồ và luồng trải nghiệm người dùng
+├── Materials/                  # Technical specifications and design documents
+│   ├── APISpecifications.docx  # Specifications for all RESTful API endpoints
+│   ├── ERD.docx                # Database design and security
+│   └── UXFlow.docx             # User experience diagrams and flows
 │
-├── mysql/                      # Cấu hình & kịch bản cơ sở dữ liệu MySQL
-│   ├── data/                   # Thư mục volume runtime MySQL (được gitignore)
-│   └── sql/                    # Scripts khởi tạo database khi build container
-│       ├── 01_finalnote_schema.sql # Bảng CSDL FinalNote (users, notes, labels, shares,...)
-│       └── data.sql            # Dữ liệu mẫu ban đầu (theo template môn học)
+├── mysql/                      # MySQL configuration and database scripts
+│   ├── data/                   # MySQL runtime volume directory (ignored by Git)
+│   └── sql/                    # Scripts for initializing the database during container builds
+│       ├── 01_finalnote_schema.sql # FinalNote database schema (users, notes, labels, shares, etc.)
+│       └── data.sql            # Initial sample data (based on the course template)
 │
-└── www/                        # Mã nguồn ứng dụng Web (DocumentRoot: /var/www/html)
-    ├── Dockerfile              # Dockerfile cấu hình PHP 8.4 Apache + PDO MySQL
-    ├── .dockerignore           # Tối ưu hóa build context của Docker
+└── www/                        # Web application source code (DocumentRoot: /var/www/html)
+    ├── Dockerfile              # PHP 8.4 Apache + PDO MySQL configuration
+    ├── .dockerignore           # Optimizes the Docker build context
     │
-    ├── config/                 # Cấu hình hệ thống & kết nối DB dùng chung
-    │   └── database.php        # Helper kết nối PDO qua biến môi trường (fallback an toàn)
+    ├── config/                 # Shared system configuration and database connection
+    │   └── database.php        # PDO connection helper using environment variables (with a safe fallback)
     │
-    ├── api/                    # Cổng RESTful API Gateway (sẵn sàng kết nối frontend & backend)
-    │   └── index.php           # API Router & chuẩn hóa response JSON envelope
+    ├── api/                    # RESTful API gateway (ready to connect the frontend and backend)
+    │   └── index.php           # API router and standardized JSON response envelope
     │
-    ├── assets/                 # Quản lý tài nguyên tĩnh tập trung
+    ├── assets/                 # Centralized static asset management
     │   ├── css/
-    │   │   └── style.css       # Toàn bộ CSS giao diện người dùng
+    │   │   └── style.css       # All user interface styles
     │   ├── js/
-    │   │   └── main.js         # JavaScript logic (gọi API, render UI, offline sync)
-    │   └── images/             # Hình ảnh, icons, logo trường TDTU
+    │   │   └── main.js         # JavaScript logic (API calls, UI rendering, offline sync)
+    │   └── images/             # Images, icons, and the TDTU logo
     │       ├── icon-192.png
     │       ├── icon-512.png
     │       └── tdt-logo.png
     │
-    ├── auth/                   # Các trang quy trình xác thực người dùng
-    │   ├── login.php           # Đăng nhập
-    │   ├── register.php        # Đăng ký tài khoản
-    │   ├── forgot.php          # Quên mật khẩu
-    │   ├── reset.php           # Đặt lại mật khẩu qua OTP
-    │   └── verify.php          # Xác thực tài khoản qua email
+    ├── auth/                   # User authentication pages
+    │   ├── login.php           # Sign in
+    │   ├── register.php        # Create an account
+    │   ├── forgot.php          # Forgot password
+    │   ├── reset.php           # Reset password using an OTP
+    │   └── verify.php          # Verify an account by email
     │
-    ├── partials/               # Các thành phần giao diện tái sử dụng
-    │   ├── head.php            # Thẻ <head>, nạp CSS, font, manifest
-    │   ├── foot.php            # Nạp thư viện JS (jQuery, Bootstrap, main.js)
-    │   └── icons.php           # Helper SVG icons inline
+    ├── partials/               # Reusable user interface components
+    │   ├── head.php            # <head> element, CSS, fonts, and manifest
+    │   ├── foot.php            # JavaScript libraries (jQuery, Bootstrap, main.js)
+    │   └── icons.php           # Inline SVG icon helper
     │
-    ├── admin/                  # Endpoint kiểm tra môi trường theo yêu cầu của môn học
-    │   ├── db.php              # Test kết nối MySQLi
-    │   └── db-pdo.php          # Test kết nối PDO (sử dụng config/database.php)
+    ├── admin/                  # Environment-check endpoints required by the course
+    │   ├── db.php              # Test MySQLi connection
+    │   └── db-pdo.php          # Test PDO connection (uses config/database.php)
     │
-    ├── index.php               # Trang chính Dashboard (Ghi chú, Lọc theo nhãn, Tìm kiếm, AI)
-    ├── editor.php              # Trình soạn thảo ghi chú (Rich-text, màu sắc, khóa bảo mật)
-    ├── profile.php             # Trang thông tin cá nhân & tùy chọn giao diện
+    ├── index.php               # Main dashboard (notes, label filtering, search, AI)
+    ├── editor.php              # Note editor (rich text, colors, security lock)
+    ├── profile.php             # Personal information and appearance preferences
     │
-    ├── manifest.json           # Cấu hình PWA (Progressive Web App)
-    └── sw.js                   # Service Worker hỗ trợ offline caching (ở root để quản lý toàn bộ scope)
+    ├── manifest.json           # PWA (Progressive Web App) configuration
+    └── sw.js                   # Service Worker for offline caching (at the root to control the entire scope)
 ```
 
 ---
 
-## 🚀 Hướng dẫn Chạy Dự án (Quick Start)
+## 🚀 Quick Start
 
-### 1. Khởi động môi trường với Docker
+### 1. Start the environment with Docker
 
-Chạy lệnh sau tại thư mục gốc của dự án:
+Run this command from the project root directory:
 
 ```bash
 docker compose up -d --build
 ```
 
-### 2. Các cổng dịch vụ (Ports)
+### 2. Service ports
 
-| Dịch vụ | URL | Thông tin đăng nhập |
+| Service | URL | Login information |
 | :--- | :--- | :--- |
-| **FinalNote Web App** | `http://localhost:8080` | Sử dụng trực tiếp trên trình duyệt |
-| **Kiểm tra kết nối DB (PDO)** | `http://localhost:8080/admin/db-pdo.php` | Test kết nối DB tự động |
+| **FinalNote Web App** | `http://localhost:8080` | Open directly in your browser |
+| **DB connection check (PDO)** | `http://localhost:8080/admin/db-pdo.php` | Automatically tests the database connection |
 | **phpMyAdmin** | `http://localhost:8888` | Server: `mysql-server`<br>User: `root`<br>Password: `root` |
-| **MySQL Server** | `localhost:3399` | Database: `finalnote` hoặc `product_management` |
+| **MySQL Server** | `localhost:3399` | Database: `finalnote` or `product_management` |
 
 ---
 
-## 🛠 Điểm Cải tiến & Đảm bảo Tính Nhất quán
+## 🛠 Improvements and Consistency
 
-1. **Chuẩn hóa Assets**: Tách `style.css`, `main.js`, và hình ảnh vào thư mục `assets/css/`, `assets/js/`, `assets/images/`, giúp cấu trúc dự án ngăn nắp và dễ bảo trì.
-2. **Tuân thủ Tiêu chuẩn PWA**: `sw.js` và `manifest.json` được duy trì tại thư mục gốc (`www/`) để đảm bảo Service Worker có quyền kiểm soát toàn bộ scope (`/`).
-3. **Quản trị Cấu hình Database**: Tạo `config/database.php` dùng PDO chuẩn với cơ chế kết nối Singleton/Helper, đọc cấu hình từ biến môi trường của Docker và có fallback linh hoạt.
-4. **Bảo tồn Endpoint Đánh giá**: Các file `admin/db.php` và `admin/db-pdo.php` được giữ và liên kết chuẩn để giảng viên chấm bài kiểm tra kết nối CSDL mà không bị lỗi.
-5. **Dọn dẹp & Git Hygiene**: Đã bổ sung `.gitignore` đầy đủ (loại bỏ file rác `.DS_Store`, thư mục dữ liệu binary `mysql/data/`), giữ kho lưu trữ sạch sẽ và chuyên nghiệp.
-6. **Sẵn sàng cho Backend**: Tạo nền móng `api/` và schema CSDL `mysql/sql/01_finalnote_schema.sql` khớp 100% với tài liệu thiết kế hệ thống.
+1. **Standardized assets**: Moved `style.css`, `main.js`, and images into `assets/css/`, `assets/js/`, and `assets/images/` to keep the project organized and easy to maintain.
+2. **PWA compliance**: Kept `sw.js` and `manifest.json` in the `www/` root so the Service Worker can control the entire scope (`/`).
+3. **Database configuration management**: Added `config/database.php`, which uses PDO with a Singleton/helper connection pattern, reads configuration from Docker environment variables, and provides a fallback connection method.
+4. **Preserved evaluation endpoints**: Retained and properly connected `admin/db.php` and `admin/db-pdo.php` so instructors can test database connectivity when grading.
+5. **Cleanup and Git hygiene**: Added a comprehensive `.gitignore` to exclude unnecessary files such as `.DS_Store` and the binary data directory `mysql/data/`, keeping the repository clean and focused on source code.
+6. **Backend-ready foundation**: Added the `api/` foundation and the `mysql/sql/01_finalnote_schema.sql` database schema, aligned with the system design documents.

@@ -112,6 +112,20 @@ if ($uri === '/api/notes' && $method === 'POST') {
 if (preg_match('#^/api/notes/(\d+)/pin$#', $uri, $m) && $method === 'POST') {
     NoteController::togglePin((int)$m[1]);
 }
+// Note password routes
+if (preg_match('#^/api/notes/(\d+)/password$#', $uri, $m)) {
+    if ($method === 'POST') {
+        NoteController::setPassword((int)$m[1]);
+    }
+
+    if ($method === 'DELETE') {
+        NoteController::removePassword((int)$m[1]);
+    }
+}
+
+if (preg_match('#^/api/notes/(\d+)/unlock$#', $uri, $m) && $method === 'POST') {
+    NoteController::unlock((int)$m[1]);
+}
 if (preg_match('#^/api/notes/(\d+)$#', $uri, $m)) {
     if ($method === 'GET')                         NoteController::getOne((int)$m[1]);
     if ($method === 'PUT' || $method === 'PATCH')  NoteController::update((int)$m[1]);
